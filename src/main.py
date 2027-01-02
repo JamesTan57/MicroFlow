@@ -1,71 +1,62 @@
+
 import matplotlib.pyplot as plt
-from matplotlib.animation import FuncAnimation
-from matplotlib.patches import Rectangle
 
 from src.particles import generate_particles
-from src.channel import CHANNEL_LENGTH, CHANNEL_HEIGHT, MAX_FLOW_SPEED
-from src.simulation import update_particles
+from src.simulation import calculate_velocities
+from src.microscope import generate_blurred_image, calculate_sharpness
 
-# Initialize particles
+
+# Generate particles and their velocities
 x_positions, y_positions = generate_particles()
+x_velocities, y_velocities = calculate_velocities(y_positions)
 
-# Create the figure and channel
-fig, ax = plt.subplots(figsize=(12, 4))
 
-ax.set_xlim(0, CHANNEL_LENGTH)
-ax.set_ylim(0, CHANNEL_HEIGHT)
-
-ax.set_xlabel("Channel Length")
-ax.set_ylabel("Channel Height")
-ax.set_title("MicroFlow - Laminar Flow Simulation")
-
-# Draw channel boundaries
-channel = Rectangle(
-    (0, 0),
-    CHANNEL_LENGTH,
-    CHANNEL_HEIGHT,
-    fill=False,
-    linewidth=2
-)
-
-ax.add_patch(channel)
-
-# Draw particles, coloured by velocity
-particles = ax.scatter(
+# Continuous flow: particles move during exposure
+continuous_image = generate_blurred_image(
     x_positions,
     y_positions,
-    c=[0] * len(x_positions),
-    cmap="viridis",
-    vmin=0,
-    vmax=MAX_FLOW_SPEED,
-    s=30
+    x_velocities,
+    y_velocities
 )
 
-# Add velocity colour scale
-colorbar = fig.colorbar(particles, ax=ax)
-colorbar.set_label("Particle Velocity")
 
-# Update animation
-def animate(frame):
-    global x_positions, y_positions
-
-    x_positions, y_positions, x_velocities = update_particles(
-        x_positions,
-        y_positions,
-        0.1
-    )
-
-    particles.set_offsets(list(zip(x_positions, y_positions)))
-    particles.set_array(x_velocities)
-
-    return particles,
-
-animation = FuncAnimation(
-    fig,
-    animate,
-    frames=200,
-    interval=30,
-    blit=True
+# Interrupted flow: particles stop during exposure
+interrupted_image = generate_blurred_image(
+    x_positions,
+    y_positions,
+    x_velocities * 0,
+    y_velocities * 0
 )
 
+
+# Display both images
+fig, axes = plt.subplots(1, 2, figsize=(12, 4))
+
+axes[0].imshow(continuous_image, cmap="gray")
+axes[0].set_title("Continuous Flow")
+
+axes[1].imshow(interrupted_image, cmap="gray")
+axes[1].set_title("Interrupted Flow")
+
+
+# Calculate image sharpness
+continuous_sharpness = calculate_sharpness(continuous_image)
+interrupted_sharpness = calculate_sharpness(interrupted_image)
+
+print("Continuous Flow Sharpness:", continuous_sharpness)
+print("Interrupted Flow Sharpness:", interrupted_sharpness)
+
+if interrupted_sharpness > continuous_sharpness:
+    print("Interrupted flow produced a sharper image.")
+elif continuous_sharpness > interrupted_sharpness:
+    print("Continuous flow produced a sharper image.")
+else:
+    print("Both images have equal sharpness.")
+
+
+# Remove plot axes
+for ax in axes:
+    ax.axis("off")
+
+plt.tight_layout()
 plt.show()
